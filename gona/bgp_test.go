@@ -23,17 +23,14 @@ func newTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 	return c
 }
 
-// DeleteServer, and now DeleteBGPSession, must be safe to retry: a session
-// already gone (a retry, or one cleared out of band) 422s with this message
-// instead of a real error.
-func TestDeleteBGPSessionTreatsAlreadyGoneAsSuccess(t *testing.T) {
+func TestDeleteBGPSessionAlreadyGoneIsNotFound(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
-		w.Write([]byte(`{"result":"error","message":"validation failed","code":422,"fields":{"id":["The bgp id could not be found"]}}`))
+		w.Write([]byte(`{"result":"error","message":"validation_failed","code":422,"fields":{"session_id":["The bgp session id could not be found"]}}`))
 	})
 
-	if err := c.DeleteBGPSession(999); err != nil {
-		t.Fatalf("expected an already-gone BGP session to be treated as success, got: %v", err)
+	if err := c.DeleteBGPSession(999); !IsNotFound(err) {
+		t.Fatalf("want a not-found error, got: %v", err)
 	}
 }
 
@@ -58,5 +55,27 @@ func TestDeleteBGPSessionSucceedsOnOK(t *testing.T) {
 
 	if err := c.DeleteBGPSession(999); err != nil {
 		t.Fatalf("expected a normal delete to succeed, got: %v", err)
+	}
+}
+
+func TestGetBGPSessionsSkipsSessionGoneBetweenListAndGet(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/bgp/bgpsessions":
+			w.Write([]byte(`{"result":"success","code":200,"data":[{"id":1,"customer_peer_ip":"192.0.2.10"},{"id":2,"customer_peer_ip":"192.0.2.10"}]}`))
+		case "/cloud/networkips/7":
+			w.Write([]byte(`{"result":"success","code":200,"data":{"IPv4":[{"ip":"192.0.2.10"}],"IPv6":[]}}`))
+		case "/bgp/bgpsession/1":
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			w.Write([]byte(`{"result":"error","message":"validation_failed","code":422,"fields":{"id":["The bgp id could not be found"]}}`))
+		case "/bgp/bgpsession/2":
+			w.Write([]byte(`{"result":"success","code":200,"data":{"id":2,"customer_peer_ip":"192.0.2.10","provider_ip_type":"ipv4"}}`))
+		default:
+			t.Fatalf("unexpected %s", r.URL.Path)
+		}
+	})
+	sessions, err := c.GetBGPSessions(7)
+	if err != nil || len(sessions) != 1 || sessions[0].ID != 2 {
+		t.Fatalf("want only session 2, got %+v, %v", sessions, err)
 	}
 }
