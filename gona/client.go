@@ -20,7 +20,7 @@ import (
 
 // Version, BaseEndpoint, ContentType constants
 const (
-	Version      = "0.4.7"
+	Version      = "0.4.8"
 	BaseEndpoint = "https://vapi2.netactuate.com/api/"
 	ContentType  = "application/json"
 )
@@ -30,10 +30,12 @@ const (
 // It has the following fields:
 // (client, userAgent, endPoint, apiKey)
 type Client struct {
-	client    *http.Client
-	userAgent string
-	endPoint  *url.URL
-	apiKey    string
+	client      *http.Client
+	userAgent   string
+	endPoint    *url.URL
+	apiKey      string
+	keySource   KeySource
+	keyInHeader bool
 }
 
 // GetKeyFromEnv is a simple function to grab the value for
@@ -176,7 +178,15 @@ func (c *Client) delete(ctx context.Context, path string, values url.Values, dat
 // newRequest internal method on Client struct to be wrapped inside the above http method
 // named functions for doing the actual work of the get/post/put/patch/delete methods
 func (c *Client) newRequest(ctx context.Context, method string, path string, body io.Reader) (*http.Request, error) {
-	relPath, err := url.Parse(apiKeyPath(path, c.apiKey))
+	key, err := c.currentKey(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	keyPath := path
+	if !c.keyInHeader {
+		keyPath = apiKeyPath(path, key)
+	}
+	relPath, err := url.Parse(keyPath)
 
 	if err != nil {
 		return nil, err
@@ -193,8 +203,11 @@ func (c *Client) newRequest(ctx context.Context, method string, path string, bod
 
 	req.Header.Add("User-Agent", c.userAgent)
 	req.Header.Add("Accept", ContentType)
+	if c.keyInHeader {
+		req.Header.Set(keyHeader, key)
+	}
 
-	c.debugLog("making a %s request to %s", method, url)
+	c.debugLog("making a %s request to %s", method, redactURL(url))
 	return req, nil
 }
 
@@ -286,13 +299,7 @@ func IsContractError(err error) bool {
 
 // do internal method on Client struct for making the HTTP calls
 func (c *Client) do(req *http.Request, data interface{}) error {
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
+	req, resp, body, err := c.send(req)
 	if err != nil {
 		return err
 	}
@@ -336,19 +343,6 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 		}
 	}
 
-	// Deleting a BGP session that is already gone (a retry, or one cleared out
-	// of band) 422s with this message instead of a real error -- treat it as
-	// success so DeleteBGPSession is idempotent.
-	if (resp.StatusCode == 422 || r.Code == 422) && r.Fields != nil {
-		if msgs, ok := r.Fields["id"].([]interface{}); ok {
-			for _, msg := range msgs {
-				if str, _ := msg.(string); str == "The bgp id could not be found" {
-					return nil
-				}
-			}
-		}
-	}
-
 	// A DNS zone or record that no longer exists 422s with a field error rather than
 	// returning 404. GET /dns/zone/{id} on a deleted zone returns
 	//   422 {"fields":{"id":["The id must be a valid zone id"]}}
@@ -372,10 +366,16 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 		// into a silent no-op.
 		for field, wants := range map[string][]string{
 			"id": {
-				"must be a valid zone id",          // GET dns/zone/{id}
-				"must be a valid record id",        // GET dns/record/{id}
-				"must be a valid Image ID",         // GET cloud/images/{id}
-				"must be a valid account SSH key",  // GET/DELETE account/ssh_key/{id}
+				"must be a valid zone id",               // GET dns/zone/{id}
+				"must be a valid record id",             // GET dns/record/{id}
+				"must be a valid Image ID",              // GET cloud/images/{id}
+				"must be a valid account SSH key",       // GET/DELETE account/ssh_key/{id}
+				"The federated identity does not exist", // GET/PUT/DELETE iam/federated-identities/{id}
+				"The bgp id could not be found",         // GET bgp/bgpsession/{id}
+				"is not an API ACL you may view",        // GET account/api-acls/{id}
+			},
+			"session_id": {
+				"The bgp session id could not be found", // bgp/bgpsession/{session_id}/delete
 			},
 			"firewall_set_id": {
 				"The firewall set must be a valid", // GET firewall/sets/{id}
@@ -437,8 +437,7 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 		}
 	}
 
-	// Error Handling - This currently ignores invalid mbpkdgid errors to enable the Terraform Provider
-	if (resp.StatusCode == 422 || r.Code == 422) && (r.Fields != nil && r.Fields["mbpkgid"] == nil) {
+	if (resp.StatusCode == 422 || r.Code == 422) && r.Fields != nil {
 		fieldStr := ""
 		for key, value := range r.Fields {
 			fieldStr = fieldStr + fmt.Sprintf("%s: %v, ", key, value)
@@ -446,7 +445,7 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 		return fmt.Errorf("got an ERROR response on %s %s: code %d / %d, response: %s / %s", req.Method, redactURL(req.URL), resp.StatusCode, r.Code, r.Message, fieldStr)
 	}
 
-	if (!isHTTPSuccess(resp.StatusCode) && resp.StatusCode != 422) || (r.Code != 0 && !isHTTPSuccess(r.Code) && r.Code != 422) {
+	if !isHTTPSuccess(resp.StatusCode) || (r.Code != 0 && !isHTTPSuccess(r.Code)) {
 		return fmt.Errorf("got an error response on %s %s: code %d / %d, response: %s / %s", req.Method, redactURL(req.URL), resp.StatusCode, r.Code, r.Message, string(r.Data))
 	}
 
@@ -474,6 +473,38 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 	}
 
 	return nil
+}
+
+// send makes the call, and makes it once more with a new key when a KeySource key is refused.
+// It returns the request it last sent.
+func (c *Client) send(req *http.Request) (*http.Request, *http.Response, []byte, error) {
+	resp, body, err := c.roundTrip(req)
+	if err != nil || c.keySource == nil || !keyRefused(resp.StatusCode, body) {
+		return req, resp, body, err
+	}
+	key, err := c.currentKey(req.Context(), requestKey(req))
+	if err != nil {
+		return req, nil, nil, err
+	}
+	retry, err := withKey(req, key)
+	if err != nil {
+		return req, nil, nil, err
+	}
+	resp, body, err = c.roundTrip(retry)
+	return retry, resp, body, err
+}
+
+func (c *Client) roundTrip(req *http.Request) (*http.Response, []byte, error) {
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resp, body, nil
 }
 
 func (c *Client) unwrapV2Data(req *http.Request, raw json.RawMessage) (json.RawMessage, error) {
@@ -547,13 +578,7 @@ func (c *Client) getV2PaginatorPageData(req *http.Request, page int) (json.RawMe
 	q.Set("page", strconv.Itoa(page))
 	pageReq.URL.RawQuery = q.Encode()
 
-	resp, err := c.client.Do(pageReq)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
+	pageReq, resp, body, err := c.send(pageReq)
 	if err != nil {
 		return nil, err
 	}

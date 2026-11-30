@@ -78,6 +78,31 @@ type FirewallMatchCriteria struct {
 	Options              *FirewallMatchOptions `json:"options,omitempty"`
 }
 
+// UnmarshalJSON accepts a protocol sent as a name or as a protocol number.
+func (m *FirewallMatchCriteria) UnmarshalJSON(data []byte) error {
+	type Alias FirewallMatchCriteria
+	aux := &struct {
+		Protocol json.RawMessage `json:"protocol,omitempty"`
+		*Alias
+	}{Alias: (*Alias)(m)}
+	if err := json.Unmarshal(data, aux); err != nil {
+		return err
+	}
+	m.Protocol = ""
+	if len(aux.Protocol) == 0 || string(aux.Protocol) == "null" {
+		return nil
+	}
+	if err := json.Unmarshal(aux.Protocol, &m.Protocol); err == nil {
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(aux.Protocol, &n); err != nil {
+		return fmt.Errorf("firewall rule protocol: %w", err)
+	}
+	m.Protocol = n.String()
+	return nil
+}
+
 // FirewallRule
 type FirewallRule struct {
 	ID            int                    `json:"id"`
@@ -117,7 +142,7 @@ type CreateFirewallRuleRequest struct {
 	Action        string                 `json:"action"`
 	Enabled       bool                   `json:"enabled"`
 	RulePriority  *int                   `json:"rule_priority,omitempty"`
-	AdminComment  string                 `json:"admin_comment,omitempty"`
+	AdminComment  string                 `json:"admin_comment"`
 	MatchCriteria *FirewallMatchCriteria `json:"match_criteria"`
 }
 

@@ -278,7 +278,11 @@ func (c *Client) GetScalingOptions(mbpkgID int, req *ScalingOptionsRequest) (jso
 	q := url.Values{}
 	if req != nil {
 		if req.IncludeCurrentPlan != nil {
-			q.Set("include_current_plan", strconv.FormatBool(*req.IncludeCurrentPlan))
+			v := "0"
+			if *req.IncludeCurrentPlan {
+				v = "1"
+			}
+			q.Set("include_current_plan", v)
 		}
 		if req.MinRAM != nil {
 			q.Set("min_ram", strconv.Itoa(*req.MinRAM))
