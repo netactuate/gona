@@ -10,6 +10,8 @@ type RouterVRFBGPConfig struct {
 	RouterID  string                 `json:"routerId"`
 	Networks  []RouterVRFBGPNetwork  `json:"networks"`
 	Neighbors []RouterVRFBGPNeighbor `json:"neighbors"`
+	// BGPRouterID is the VRF's BGP router-id; nil when none is set.
+	BGPRouterID *string `json:"bgpRouterId"`
 }
 
 type RouterVRFBGPNetwork struct {
@@ -19,6 +21,8 @@ type RouterVRFBGPNetwork struct {
 type UpdateRouterVRFBGPRequest struct {
 	Networks []RouterVRFBGPNetwork `json:"networks,omitempty"`
 	ASN      *RouterVRFBGPASN      `json:"asn,omitempty"`
+	// BGPRouterID is omitted when nil.
+	BGPRouterID *string `json:"bgpRouterId,omitempty"`
 }
 
 type RouterVRFBGPASN struct {

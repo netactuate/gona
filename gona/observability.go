@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"sort"
 	"strings"
@@ -36,13 +35,7 @@ func (c *Client) GetContractUsage() (ContractUsage, error) {
 		return ContractUsage{}, fmt.Errorf("get contract usage: %w", err)
 	}
 
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return ContractUsage{}, fmt.Errorf("get contract usage: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
+	req, resp, body, err := c.send(req)
 	if err != nil {
 		return ContractUsage{}, fmt.Errorf("get contract usage: %w", err)
 	}

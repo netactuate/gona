@@ -221,3 +221,20 @@ func TestServerAddressUnmarshalErrorsPropagate(t *testing.T) {
 		t.Fatal("expected unmarshal error to propagate")
 	}
 }
+
+func TestGetScalingOptionsSendsIncludeCurrentPlanAsInteger(t *testing.T) {
+	var got []string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.URL.Query().Get("include_current_plan"))
+		w.Write([]byte(`{"result":"success","code":200,"data":[]}`))
+	})
+	yes, no := true, false
+	for _, v := range []*bool{&yes, &no} {
+		if _, err := c.GetScalingOptions(10, &ScalingOptionsRequest{IncludeCurrentPlan: v}); err != nil {
+			t.Fatalf("GetScalingOptions: %v", err)
+		}
+	}
+	if got[0] != "1" || got[1] != "0" {
+		t.Fatalf("include_current_plan: got %q", got)
+	}
+}

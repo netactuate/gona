@@ -3,6 +3,7 @@ package gona
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 )
 
 type CreateRouterVRFInterfaceRequest struct {
@@ -49,6 +50,26 @@ type RouterVRFInterface struct {
 }
 
 type GetRouterVRFInterfacesResponse map[string]RouterVRFInterface
+
+// UnmarshalJSON accepts a list or an object keyed by name; a list is keyed by
+// interface ID.
+func (r *GetRouterVRFInterfacesResponse) UnmarshalJSON(data []byte) error {
+	var list []RouterVRFInterface
+	if err := json.Unmarshal(data, &list); err == nil {
+		out := make(GetRouterVRFInterfacesResponse, len(list))
+		for _, iface := range list {
+			out[strconv.Itoa(iface.InterfaceID)] = iface
+		}
+		*r = out
+		return nil
+	}
+	var byKey map[string]RouterVRFInterface
+	if err := json.Unmarshal(data, &byKey); err != nil {
+		return err
+	}
+	*r = byKey
+	return nil
+}
 
 // ListRouterVRFInterfaces returns all interfaces configured on a router VRF.
 func (c *V3Client) ListRouterVRFInterfaces(routerID int, vrfID int) (GetRouterVRFInterfacesResponse, error) {

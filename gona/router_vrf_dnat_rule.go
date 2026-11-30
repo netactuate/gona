@@ -6,16 +6,12 @@ import (
 )
 
 type RouterVRFDNATRule struct {
-	DNATRuleID  int    `json:"dnatRuleId"`
-	IPVersion   int    `json:"ipVersion"`
-	Protocol    string `json:"protocol"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Match       *struct {
-		InterfaceID int           `json:"interfaceId"`
-		Network     string        `json:"network"`
-		Port        *VPCPortRange `json:"port"`
-	} `json:"match"`
+	DNATRuleID  int                `json:"dnatRuleId"`
+	IPVersion   int                `json:"ipVersion"`
+	Protocol    string             `json:"protocol"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Match       *RouterVRFNATMatch `json:"match"`
 	Translation *struct {
 		Network string        `json:"network"`
 		Port    *VPCPortRange `json:"port"`
@@ -27,14 +23,10 @@ type RouterVRFDNATRule struct {
 }
 
 type CreateRouterVRFDNATRuleRequest struct {
-	IPVersion   int    `json:"ipVersion"`
-	Protocol    string `json:"protocol"`
-	Description string `json:"description,omitempty"`
-	Match       *struct {
-		InterfaceID int           `json:"interfaceId"`
-		Network     string        `json:"network"`
-		Port        *VPCPortRange `json:"port,omitempty"`
-	} `json:"match"`
+	IPVersion   int                `json:"ipVersion"`
+	Protocol    string             `json:"protocol"`
+	Description string             `json:"description,omitempty"`
+	Match       *RouterVRFNATMatch `json:"match"`
 	Translation *struct {
 		Network string        `json:"network"`
 		Port    *VPCPortRange `json:"port,omitempty"`
@@ -46,14 +38,10 @@ type CreateRouterVRFDNATRuleRequest struct {
 }
 
 type UpdateRouterVRFDNATRuleRequest struct {
-	IPVersion   int    `json:"ipVersion"`
-	Protocol    string `json:"protocol"`
-	Description string `json:"description"`
-	Match       *struct {
-		InterfaceID int           `json:"interfaceId"`
-		Network     string        `json:"network"`
-		Port        *VPCPortRange `json:"port,omitempty"`
-	} `json:"match,omitempty"`
+	IPVersion   int                `json:"ipVersion"`
+	Protocol    string             `json:"protocol"`
+	Description string             `json:"description"`
+	Match       *RouterVRFNATMatch `json:"match,omitempty"`
 	Translation *struct {
 		Network string        `json:"network"`
 		Port    *VPCPortRange `json:"port,omitempty"`
