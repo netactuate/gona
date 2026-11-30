@@ -29,7 +29,9 @@ func credentialKey(key, path string) bool {
 		"privatekey", "presharedkey", "psksecret", "md5secret", "authentication":
 		return true
 	case "value":
-		return strings.Contains(strings.ToLower(path), "secrets")
+		// A generic name: a credential only on secrets paths and on OIDC client key material.
+		lower := strings.ToLower(path)
+		return strings.Contains(lower, "secrets") || strings.Contains(lower, "oidc")
 	}
 	return false
 }

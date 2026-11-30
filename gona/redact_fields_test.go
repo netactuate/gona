@@ -229,3 +229,13 @@ func TestMoreErrorStringsRedactBody(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactBodyOIDCKeyValue(t *testing.T) {
+	got := redactBody("/oidc/clients/9/keys", []byte(`{"data":{"keys":[{"keyId":1,"type":"secret","value":"SENTINEL-oidc","publicKey":"pub"}]}}`))
+	if strings.Contains(got, "SENTINEL-oidc") || !strings.Contains(got, "[redacted]") || !strings.Contains(got, `"publicKey":"pub"`) {
+		t.Fatalf("OIDC key value not redacted or publicKey changed: %s", got)
+	}
+	if got := redactBody("router/1/vrf/2", []byte(`{"value":"plain"}`)); !strings.Contains(got, "plain") {
+		t.Fatalf("value outside secrets and oidc paths changed: %s", got)
+	}
+}
