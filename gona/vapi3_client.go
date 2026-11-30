@@ -191,32 +191,33 @@ func (c *V3Client) doRequest(method, path string, body interface{}) (*V3APIRespo
 		return nil, &V3NotFoundError{
 			StatusCode: resp.StatusCode,
 			Body:       string(respBody),
+			path:       path,
 		}
 	}
 
 	var apiResp V3APIResponse
 	if err := json.Unmarshal(respBody, &apiResp); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal response (status %d): %s", resp.StatusCode, string(respBody))
+		return nil, fmt.Errorf("failed to unmarshal response (status %d): %s", resp.StatusCode, redactBody(path, respBody))
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var pretty bytes.Buffer
-		if err := json.Indent(&pretty, respBody, "", "  "); err == nil {
+		if err := json.Indent(&pretty, []byte(redactBody(path, respBody)), "", "  "); err == nil {
 			return &apiResp, fmt.Errorf("API error on %s %s: HTTP %d\n%s",
 				method, path, resp.StatusCode, pretty.String())
 		}
 		return &apiResp, fmt.Errorf("API error on %s %s: HTTP %d\n%s",
-			method, path, resp.StatusCode, string(respBody))
+			method, path, resp.StatusCode, redactBody(path, respBody))
 	}
 
 	if apiResp.Code != 0 && (apiResp.Code < 200 || apiResp.Code >= 300) {
 		var pretty bytes.Buffer
-		if err := json.Indent(&pretty, respBody, "", "  "); err == nil {
+		if err := json.Indent(&pretty, []byte(redactBody(path, respBody)), "", "  "); err == nil {
 			return &apiResp, fmt.Errorf("API error on %s %s: code %d\n%s",
 				method, path, apiResp.Code, pretty.String())
 		}
 		return &apiResp, fmt.Errorf("API error on %s %s: code %d\n%s",
-			method, path, apiResp.Code, string(respBody))
+			method, path, apiResp.Code, redactBody(path, respBody))
 	}
 
 	return &apiResp, nil
@@ -434,10 +435,12 @@ func v3TransientDeleteError(resp *V3APIResponse, err error) bool {
 type V3NotFoundError struct {
 	StatusCode int
 	Body       string
+	// path is the request path, used only to redact Body in Error().
+	path string
 }
 
 func (e *V3NotFoundError) Error() string {
-	return fmt.Sprintf("resource not found (HTTP %d): %s", e.StatusCode, e.Body)
+	return fmt.Sprintf("resource not found (HTTP %d): %s", e.StatusCode, redactBody(e.path, []byte(e.Body)))
 }
 
 // redactV3URL strips the API key from a V3 URL before it reaches the debug log.

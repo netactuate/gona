@@ -57,7 +57,7 @@ func (c *Client) GetContractUsage() (ContractUsage, error) {
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || envelope.Result != "success" {
 		return ContractUsage{}, fmt.Errorf("get contract usage: got an error response on %s %s: code %d / %d, response: %s / %s",
-			req.Method, redactURL(req.URL), resp.StatusCode, envelope.Code, envelope.Message, string(envelope.Data))
+			req.Method, redactURL(req.URL), resp.StatusCode, envelope.Code, envelope.Message, redactBody(req.URL.Path, envelope.Data))
 	}
 
 	var usage ContractUsage

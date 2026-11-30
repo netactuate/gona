@@ -300,7 +300,7 @@ func (c *Client) getRaw(ctx context.Context, path string) ([]byte, error) {
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("got an error response on %s %s: code %d, response: %s",
-			req.Method, redactURL(req.URL), resp.StatusCode, string(body))
+			req.Method, redactURL(req.URL), resp.StatusCode, redactBody(req.URL.Path, body))
 	}
 	return body, nil
 }

@@ -261,7 +261,7 @@ type NotFoundError struct {
 }
 
 func (e *NotFoundError) Error() string {
-	return fmt.Sprintf("not found on %s %s: code %d / %d, response: %s / %s", e.Method, e.URL, e.StatusCode, e.Code, e.Message, e.Body)
+	return fmt.Sprintf("not found on %s %s: code %d / %d, response: %s / %s", e.Method, e.URL, e.StatusCode, e.Code, e.Message, redactBody(e.URL, []byte(e.Body)))
 }
 
 // ContractError reports a request refused because the account contract or
@@ -276,7 +276,7 @@ type ContractError struct {
 }
 
 func (e *ContractError) Error() string {
-	return fmt.Sprintf("contract refused on %s %s: code %d / %d, response: %s / %s", e.Method, e.URL, e.StatusCode, e.Code, e.Message, e.Body)
+	return fmt.Sprintf("contract refused on %s %s: code %d / %d, response: %s / %s", e.Method, e.URL, e.StatusCode, e.Code, e.Message, redactBody(e.URL, []byte(e.Body)))
 }
 
 // redactURL removes the API key from a URL before it reaches an error message or a log.
@@ -335,7 +335,7 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 				Body:       string(body),
 			}
 		}
-		return fmt.Errorf("could not unmarshal response %q: %w", string(body), err)
+		return fmt.Errorf("could not unmarshal response %q: %w", redactBody(req.URL.Path, body), err)
 	}
 
 	if resp.StatusCode == http.StatusNotFound || r.Code == http.StatusNotFound {
@@ -460,13 +460,19 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 	if (resp.StatusCode == 422 || r.Code == 422) && r.Fields != nil {
 		fieldStr := ""
 		for key, value := range r.Fields {
+			if credentialKey(key, req.URL.Path) {
+				value = "[redacted]"
+			} else {
+				// r is discarded after this return, so masking nested values in place is safe.
+				maskJSON(req.URL.Path, value)
+			}
 			fieldStr = fieldStr + fmt.Sprintf("%s: %v, ", key, value)
 		}
 		return fmt.Errorf("got an ERROR response on %s %s: code %d / %d, response: %s / %s", req.Method, redactURL(req.URL), resp.StatusCode, r.Code, r.Message, fieldStr)
 	}
 
 	if !isHTTPSuccess(resp.StatusCode) || (r.Code != 0 && !isHTTPSuccess(r.Code)) {
-		return fmt.Errorf("got an error response on %s %s: code %d / %d, response: %s / %s", req.Method, redactURL(req.URL), resp.StatusCode, r.Code, r.Message, string(r.Data))
+		return fmt.Errorf("got an error response on %s %s: code %d / %d, response: %s / %s", req.Method, redactURL(req.URL), resp.StatusCode, r.Code, r.Message, redactBody(req.URL.Path, r.Data))
 	}
 
 	payload := r.Data
