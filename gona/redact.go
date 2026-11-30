@@ -15,9 +15,18 @@ func idempotencyHeaders(key string) http.Header {
 	return http.Header{"Idempotency-Key": []string{key}}
 }
 
+func normalizeKey(k string) string {
+	k = strings.ToLower(k)
+	k = strings.ReplaceAll(k, "_", "")
+	return strings.ReplaceAll(k, "-", "")
+}
+
 func credentialKey(key, path string) bool {
-	switch strings.ToLower(key) {
-	case "password", "root_password", "kubeconfig", "token", "access_key", "secret_key", "secret", "private_key", "api_key", "key", "idempotency-key":
+	switch normalizeKey(key) {
+	case "password", "rootpassword", "rootpass", "rescuepass", "forcepassword", "ipmicxpass",
+		"kubeconfig", "token", "accesstoken", "subjecttoken",
+		"accesskey", "secretkey", "secret", "secretvalue", "apikey", "key", "idempotencykey",
+		"privatekey", "presharedkey", "psksecret", "md5secret", "authentication":
 		return true
 	case "value":
 		return strings.Contains(strings.ToLower(path), "secrets")
