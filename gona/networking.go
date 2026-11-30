@@ -132,11 +132,21 @@ func (c *Client) GetVLANs() ([]VLAN, error) {
 
 // GetCustomerVLAN returns a customer VLAN by id.
 func (c *Client) GetCustomerVLAN(customerVLANID int) (VLAN, error) {
-	var vlan VLAN
-	if err := c.get(context.Background(), fmt.Sprintf("cloud/networking/vlans/%d", customerVLANID), &vlan); err != nil {
+	var vlans []VLAN
+	path := fmt.Sprintf("cloud/networking/vlans/%d", customerVLANID)
+	if err := c.get(context.Background(), path, &vlans); err != nil {
 		return VLAN{}, err
 	}
-	return vlan, nil
+	if len(vlans) == 0 {
+		return VLAN{}, &NotFoundError{
+			Method:     "GET",
+			URL:        path,
+			StatusCode: 200,
+			Code:       200,
+			Message:    fmt.Sprintf("customer VLAN %d is not on this account", customerVLANID),
+		}
+	}
+	return vlans[0], nil
 }
 
 // ListCustomerVLANsAtLocation returns customer VLANs at a location.

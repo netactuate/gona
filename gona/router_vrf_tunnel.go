@@ -15,6 +15,9 @@ type RouterVRFTunnel struct {
 	IPv6CIDR        *string                 `json:"ipv6Cidr"`
 	IPVersion       int                     `json:"ipVersion"`
 	EndpointAddress RouterVRFTunnelEndpoint `json:"endpointAddress"`
+	// SourceAddress and Encapsulation are nil when not set.
+	SourceAddress *string `json:"sourceAddress,omitempty"`
+	Encapsulation *string `json:"encapsulation,omitempty"`
 }
 
 type RouterVRFTunnelEndpoint struct {
@@ -30,6 +33,9 @@ type CreateRouterVRFTunnelRequest struct {
 	IPv4CIDR        *string                       `json:"ipv4Cidr"`
 	IPv6CIDR        *string                       `json:"ipv6Cidr"`
 	EndpointAddress CreateRouterVRFTunnelEndpoint `json:"endpointAddress"`
+	// SourceAddress and Encapsulation are omitted when nil.
+	SourceAddress *string `json:"sourceAddress,omitempty"`
+	Encapsulation *string `json:"encapsulation,omitempty"`
 }
 
 type CreateRouterVRFTunnelEndpoint struct {
@@ -48,6 +54,9 @@ type UpdateRouterVRFTunnelRequest struct {
 	IPv4CIDR        *string                       `json:"ipv4Cidr"`
 	IPv6CIDR        *string                       `json:"ipv6Cidr"`
 	EndpointAddress UpdateRouterVRFTunnelEndpoint `json:"endpointAddress"`
+	// SourceAddress and Encapsulation are omitted when nil.
+	SourceAddress *string `json:"sourceAddress,omitempty"`
+	Encapsulation *string `json:"encapsulation,omitempty"`
 }
 
 type UpdateRouterVRFTunnelEndpoint struct {

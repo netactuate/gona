@@ -39,6 +39,8 @@ type UpdateMagicMeshRequest struct {
 
 type AddMeshRouterRequest struct {
 	RouterID int `json:"routerId"`
+	// ConfirmAsnChange allows the join to change the router's ASN and router ID.
+	ConfirmAsnChange *bool `json:"confirmAsnChange,omitempty"`
 }
 
 // ListMagicMeshes returns all magic meshes visible to the account.

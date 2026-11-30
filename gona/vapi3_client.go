@@ -2,6 +2,7 @@ package gona
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -22,16 +23,19 @@ const (
 )
 
 type V3Client struct {
-	baseURL    *url.URL
-	apiKey     string
-	httpClient *http.Client
-	userAgent  string
-	debug      bool
+	baseURL     *url.URL
+	apiKey      string
+	keySource   KeySource
+	keyInHeader bool
+	httpClient  *http.Client
+	userAgent   string
+	debug       bool
 }
 
 type V3APIResponse struct {
 	Code int             `json:"code"`
 	Data json.RawMessage `json:"data"`
+	Meta json.RawMessage `json:"meta,omitempty"`
 }
 
 type V3ListData struct {
@@ -83,7 +87,7 @@ func NewV3Client(apiKey, baseURL string) *V3Client {
 		debug:     os.Getenv("NA_API_DEBUG") != "",
 		httpClient: &http.Client{
 			Transport: transport,
-			Timeout:   120 * time.Second,
+			Timeout:   300 * time.Second,
 		},
 	}
 }
@@ -95,47 +99,80 @@ func (c *V3Client) debugLog(format string, v ...interface{}) {
 	log.Printf("[DEBUG][V3] "+format, v...)
 }
 
-func (c *V3Client) v3ApiKeyPath(path string) string {
+func v3KeyPath(path, key string) string {
 	if strings.Contains(path, "?") {
-		return path + "&key=" + c.apiKey
+		return path + "&key=" + key
 	}
-	return path + "?key=" + c.apiKey
+	return path + "?key=" + key
 }
 
 func (c *V3Client) doRequest(method, path string, body interface{}) (*V3APIResponse, error) {
-	var bodyReader io.Reader
+	var jsonBody []byte
 	if body != nil {
-		jsonData, err := json.Marshal(body)
+		var err error
+		jsonBody, err = json.Marshal(body)
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal request body: %w", err)
 		}
-		c.debugLog("%s request body for %s: %s", method, path, redactBody(path, jsonData))
-		bodyReader = bytes.NewBuffer(jsonData)
+		c.debugLog("%s request body for %s: %s", method, path, redactBody(path, jsonBody))
 	}
 
-	relPath, err := url.Parse(c.v3ApiKeyPath(path))
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse path %q: %w", path, err)
-	}
+	var resp *http.Response
+	var fullURL *url.URL
+	refused := ""
+	for attempt := 0; ; attempt++ {
+		key, err := c.currentKey(context.Background(), refused)
+		if err != nil {
+			return nil, err
+		}
+		keyPath := path
+		if !c.keyInHeader {
+			keyPath = v3KeyPath(path, key)
+		}
+		relPath, err := url.Parse(keyPath)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse path %q: %w", path, err)
+		}
 
-	fullURL := c.baseURL.ResolveReference(relPath)
+		fullURL = c.baseURL.ResolveReference(relPath)
 
-	req, err := http.NewRequest(method, fullURL.String(), bodyReader)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
+		var reqBody io.Reader
+		if jsonBody != nil {
+			reqBody = bytes.NewReader(jsonBody)
+		}
+		req, err := http.NewRequest(method, fullURL.String(), reqBody)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create request: %w", err)
+		}
 
-	req.Header.Set("User-Agent", c.userAgent)
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
+		req.Header.Set("User-Agent", c.userAgent)
+		req.Header.Set("Accept", "application/json")
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if c.keyInHeader {
+			req.Header.Set(keyHeader, key)
+		}
 
-	c.debugLog("%s %s", method, redactV3URL(fullURL))
+		c.debugLog("%s %s", method, redactV3URL(fullURL))
 
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+		resp, err = c.httpClient.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("request failed: %w", err)
+		}
+		if c.keySource == nil || attempt > 0 || (resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden) {
+			break
+		}
+		peek, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			return nil, fmt.Errorf("failed to read response body: %w", err)
+		}
+		if !keyRefused(resp.StatusCode, peek) {
+			resp.Body = io.NopCloser(bytes.NewReader(peek))
+			break
+		}
+		refused = key
 	}
 	defer resp.Body.Close()
 
@@ -357,8 +394,41 @@ func (c *V3Client) put(path string, body interface{}) (*V3APIResponse, error) {
 	return c.doRequest("PUT", path, body)
 }
 
+// V3DeleteRetryDelays are the waits between DELETE attempts on a transient
+// failure.
+var V3DeleteRetryDelays = []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second}
+
 func (c *V3Client) del(path string) (*V3APIResponse, error) {
-	return c.doRequest("DELETE", path, nil)
+	resp, err := c.doRequest("DELETE", path, nil)
+	for _, wait := range V3DeleteRetryDelays {
+		if err == nil || !v3TransientDeleteError(resp, err) {
+			break
+		}
+		c.debugLog("DELETE %s: transient failure, retrying in %s: %v", path, wait, err)
+		time.Sleep(wait)
+		resp, err = c.doRequest("DELETE", path, nil)
+	}
+	return resp, err
+}
+
+// v3TransientDeleteError reports whether a DELETE error may pass on a retry.
+func v3TransientDeleteError(resp *V3APIResponse, err error) bool {
+	if IsV3NotFound(err) {
+		return false
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "could not be read right now") {
+		return true
+	}
+	if resp != nil && resp.Code >= 500 && resp.Code <= 504 {
+		return true
+	}
+	for _, s := range []string{"HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "(status 502)", "(status 503)", "(status 504)"} {
+		if strings.Contains(msg, s) {
+			return true
+		}
+	}
+	return false
 }
 
 type V3NotFoundError struct {
@@ -449,6 +519,7 @@ func isSemanticNotFound(statusCode int, body string) bool {
 		"does not exist",
 		"not associated with your account",
 		"not found",
+		"could not find the configuration by this id",
 	}
 
 	for _, msg := range notFoundMessages {
