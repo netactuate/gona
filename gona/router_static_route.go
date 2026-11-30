@@ -5,11 +5,47 @@ import (
 	"fmt"
 )
 
+// StaticRouteVia is where a static route sends traffic. Requests use the flat
+// fields; Interface and Tunnel are read-only. Use the Read accessors to get an
+// id from either.
 type StaticRouteVia struct {
-	NextHop     string `json:"nextHop,omitempty"`
-	InterfaceID *int   `json:"interfaceId,omitempty"`
-	TunnelID    *int   `json:"tunnelId,omitempty"`
-	IPSecPeerID *int   `json:"ipSecPeerId,omitempty"`
+	NextHop     string             `json:"nextHop,omitempty"`
+	InterfaceID *int               `json:"interfaceId,omitempty"`
+	TunnelID    *int               `json:"tunnelId,omitempty"`
+	IPSecPeerID *int               `json:"ipSecPeerId,omitempty"`
+	Interface   *StaticRouteViaRef `json:"interface,omitempty"`
+	Tunnel      *StaticRouteViaRef `json:"tunnel,omitempty"`
+}
+
+// StaticRouteViaRef is the nested link a static route read returns.
+type StaticRouteViaRef struct {
+	InterfaceID *int `json:"interfaceId,omitempty"`
+	IPSecPeerID *int `json:"ipSecPeerId,omitempty"`
+	TunnelID    *int `json:"tunnelId,omitempty"`
+}
+
+// ReadInterfaceID returns the WireGuard interface the route goes via, or nil.
+func (v StaticRouteVia) ReadInterfaceID() *int {
+	if v.Interface != nil && v.Interface.InterfaceID != nil {
+		return v.Interface.InterfaceID
+	}
+	return v.InterfaceID
+}
+
+// ReadIPSecPeerID returns the IPsec peer the route goes via, or nil.
+func (v StaticRouteVia) ReadIPSecPeerID() *int {
+	if v.Interface != nil && v.Interface.IPSecPeerID != nil {
+		return v.Interface.IPSecPeerID
+	}
+	return v.IPSecPeerID
+}
+
+// ReadTunnelID returns the tunnel the route goes via, or nil.
+func (v StaticRouteVia) ReadTunnelID() *int {
+	if v.Tunnel != nil && v.Tunnel.TunnelID != nil {
+		return v.Tunnel.TunnelID
+	}
+	return v.TunnelID
 }
 
 type RouterStaticRoute struct {

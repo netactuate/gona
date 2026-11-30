@@ -92,6 +92,9 @@ func (c *Client) GetBGPSessions(mbPkgID int) ([]*BGPSession, error) {
 		_, exists := ipsMap[session.CustomerIP]
 		if exists {
 			ss, err := c.GetBGPSession(session.ID)
+			if IsNotFound(err) {
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}

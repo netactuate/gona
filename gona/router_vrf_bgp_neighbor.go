@@ -30,6 +30,18 @@ type BGPNeighborRouteMap struct {
 	Rules         []BGPNeighborRouteMapRule `json:"rules,omitempty"`
 }
 
+// BGPNeighborTimers is a neighbor's keepalive and holdtime in seconds. A
+// holdtime of 0 disables the hold timer.
+type BGPNeighborTimers struct {
+	Keepalive int `json:"keepalive"`
+	Holdtime  int `json:"holdtime"`
+}
+
+// BGPNeighborBFD turns BFD on or off for a neighbor.
+type BGPNeighborBFD struct {
+	Enabled bool `json:"enabled"`
+}
+
 type RouterVRFBGPNeighbor struct {
 	NeighborID       int                         `json:"neighborId,omitempty"`
 	Address          string                      `json:"address"`
@@ -45,6 +57,9 @@ type RouterVRFBGPNeighbor struct {
 	Export           *BGPNeighborRouteMap        `json:"export,omitempty"`
 	Name             string                      `json:"name,omitempty"`
 	Description      string                      `json:"description,omitempty"`
+	// Timers and BFD are nil when not set.
+	Timers *BGPNeighborTimers `json:"timers,omitempty"`
+	BFD    *BGPNeighborBFD    `json:"bfd,omitempty"`
 }
 
 type CreateRouterVRFBGPNeighborRequest struct {
@@ -61,6 +76,9 @@ type CreateRouterVRFBGPNeighborRequest struct {
 	Export           *BGPNeighborRouteMap        `json:"export,omitempty"`
 	Name             string                      `json:"name,omitempty"`
 	Description      string                      `json:"description,omitempty"`
+	// Timers and BFD are omitted when nil.
+	Timers *BGPNeighborTimers `json:"timers,omitempty"`
+	BFD    *BGPNeighborBFD    `json:"bfd,omitempty"`
 }
 
 type CreateRouterVRFBGPNeighborResponse struct {
@@ -81,6 +99,9 @@ type UpdateRouterVRFBGPNeighborRequest struct {
 	Export           *BGPNeighborRouteMap        `json:"export,omitempty"`
 	Name             string                      `json:"name,omitempty"`
 	Description      string                      `json:"description,omitempty"`
+	// Timers and BFD are omitted when nil.
+	Timers *BGPNeighborTimers `json:"timers,omitempty"`
+	BFD    *BGPNeighborBFD    `json:"bfd,omitempty"`
 }
 
 type UpdateRouterVRFBGPNeighborResponse struct {

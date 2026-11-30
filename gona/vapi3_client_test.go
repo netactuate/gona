@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 )
 
 func TestIsV3NotFoundUnwrapsWrappedErrors(t *testing.T) {
@@ -14,5 +15,11 @@ func TestIsV3NotFoundUnwrapsWrappedErrors(t *testing.T) {
 
 	if IsV3NotFound(errors.New("some other error")) {
 		t.Fatal("expected unrelated error not to be recognized")
+	}
+}
+
+func TestNewV3ClientTimeout(t *testing.T) {
+	if got := NewV3Client("k", "").httpClient.Timeout; got != 300*time.Second {
+		t.Fatalf("timeout = %v, want 300s", got)
 	}
 }
