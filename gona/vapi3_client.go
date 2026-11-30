@@ -191,6 +191,7 @@ func (c *V3Client) doRequest(method, path string, body interface{}) (*V3APIRespo
 		return nil, &V3NotFoundError{
 			StatusCode: resp.StatusCode,
 			Body:       string(respBody),
+			path:       path,
 		}
 	}
 
@@ -434,10 +435,12 @@ func v3TransientDeleteError(resp *V3APIResponse, err error) bool {
 type V3NotFoundError struct {
 	StatusCode int
 	Body       string
+	// path is the request path, used only to redact Body in Error().
+	path string
 }
 
 func (e *V3NotFoundError) Error() string {
-	return fmt.Sprintf("resource not found (HTTP %d): %s", e.StatusCode, redactBody("", []byte(e.Body)))
+	return fmt.Sprintf("resource not found (HTTP %d): %s", e.StatusCode, redactBody(e.path, []byte(e.Body)))
 }
 
 // redactV3URL strips the API key from a V3 URL before it reaches the debug log.

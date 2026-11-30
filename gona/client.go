@@ -335,7 +335,7 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 				Body:       string(body),
 			}
 		}
-		return fmt.Errorf("could not unmarshal response %q: %w", string(body), err)
+		return fmt.Errorf("could not unmarshal response %q: %w", redactBody(req.URL.Path, body), err)
 	}
 
 	if resp.StatusCode == http.StatusNotFound || r.Code == http.StatusNotFound {
@@ -460,6 +460,9 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 	if (resp.StatusCode == 422 || r.Code == 422) && r.Fields != nil {
 		fieldStr := ""
 		for key, value := range r.Fields {
+			if credentialKey(key, req.URL.Path) {
+				value = "[redacted]"
+			}
 			fieldStr = fieldStr + fmt.Sprintf("%s: %v, ", key, value)
 		}
 		return fmt.Errorf("got an ERROR response on %s %s: code %d / %d, response: %s / %s", req.Method, redactURL(req.URL), resp.StatusCode, r.Code, r.Message, fieldStr)

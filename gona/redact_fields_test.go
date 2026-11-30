@@ -148,3 +148,76 @@ func TestErrorStringsRedactBody(t *testing.T) {
 		})
 	}
 }
+
+// TestMoreErrorStringsRedactBody covers the remaining error paths that embed a response body.
+func TestMoreErrorStringsRedactBody(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		call   func(base string) error
+	}{
+		{
+			name:   "v2 unmarshal error",
+			status: 400,
+			body:   `{"code":"invalid","data":{"privateKey":"SENTINEL-more"}}`,
+			call: func(base string) error {
+				return NewClientCustom("test-key", base+"/").get(context.Background(), "router/1/vrf/2", nil)
+			},
+		},
+		{
+			name:   "v2 validation fields",
+			status: 422,
+			body:   `{"code":422,"message":"invalid","fields":{"md5Secret":"SENTINEL-more","name":"too long"}}`,
+			call: func(base string) error {
+				return NewClientCustom("test-key", base+"/").get(context.Background(), "router/1/vrf/2", nil)
+			},
+		},
+		{
+			name:   "support raw error",
+			status: 500,
+			body:   `{"data":{"secretKey":"SENTINEL-more"}}`,
+			call: func(base string) error {
+				_, err := NewClientCustom("test-key", base+"/").getRaw(context.Background(), "support/attachment")
+				return err
+			},
+		},
+		{
+			name:   "contract usage error",
+			status: 400,
+			body:   `{"result":"error","code":400,"message":"bad","data":{"preSharedKey":"SENTINEL-more"}}`,
+			call: func(base string) error {
+				_, err := NewClientCustom("test-key", base+"/").GetContractUsage()
+				return err
+			},
+		},
+		{
+			name:   "v3 not found on secrets path",
+			status: 404,
+			body:   `{"code":404,"data":{"value":"SENTINEL-more"}}`,
+			call: func(base string) error {
+				_, err := NewV3Client("test-key", base+"/").doRequest(http.MethodGet, "secrets/7", nil)
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.body)
+			}))
+			defer server.Close()
+			err := tc.call(server.URL)
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if strings.Contains(err.Error(), "SENTINEL-more") || !strings.Contains(err.Error(), "[redacted]") {
+				t.Fatalf("error body was not redacted: %v", err)
+			}
+			if tc.name == "v2 validation fields" && !strings.Contains(err.Error(), "too long") {
+				t.Fatalf("non-secret validation message lost: %v", err)
+			}
+		})
+	}
+}
