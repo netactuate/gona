@@ -462,6 +462,9 @@ func (c *Client) do(req *http.Request, data interface{}) error {
 		for key, value := range r.Fields {
 			if credentialKey(key, req.URL.Path) {
 				value = "[redacted]"
+			} else {
+				// r is discarded after this return, so masking nested values in place is safe.
+				maskJSON(req.URL.Path, value)
 			}
 			fieldStr = fieldStr + fmt.Sprintf("%s: %v, ", key, value)
 		}

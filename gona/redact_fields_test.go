@@ -174,6 +174,14 @@ func TestMoreErrorStringsRedactBody(t *testing.T) {
 			},
 		},
 		{
+			name:   "v2 validation nested field",
+			status: 422,
+			body:   `{"code":422,"message":"invalid","fields":{"peer":{"preSharedKey":"SENTINEL-more"},"name":"too long"}}`,
+			call: func(base string) error {
+				return NewClientCustom("test-key", base+"/").get(context.Background(), "router/1/vrf/2", nil)
+			},
+		},
+		{
 			name:   "support raw error",
 			status: 500,
 			body:   `{"data":{"secretKey":"SENTINEL-more"}}`,
@@ -215,7 +223,7 @@ func TestMoreErrorStringsRedactBody(t *testing.T) {
 			if strings.Contains(err.Error(), "SENTINEL-more") || !strings.Contains(err.Error(), "[redacted]") {
 				t.Fatalf("error body was not redacted: %v", err)
 			}
-			if tc.name == "v2 validation fields" && !strings.Contains(err.Error(), "too long") {
+			if strings.HasPrefix(tc.name, "v2 validation") && !strings.Contains(err.Error(), "too long") {
 				t.Fatalf("non-secret validation message lost: %v", err)
 			}
 		})
