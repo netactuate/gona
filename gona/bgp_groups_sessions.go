@@ -55,7 +55,8 @@ func (c *Client) BindBGPGroupFirewallSet(groupID int, req *BindBGPGroupFirewallS
 // UnbindBGPGroupFirewallSet removes a firewall set binding from a BGP group.
 func (c *Client) UnbindBGPGroupFirewallSet(groupID, firewallSetID int) error {
 	path := fmt.Sprintf("bgp/bgp-groups/%d/firewall-sets/%d", groupID, firewallSetID)
-	if err := c.delete(context.Background(), path, nil, nil); err != nil {
+	values := url.Values{"firewall_set_id": {strconv.Itoa(firewallSetID)}}
+	if err := c.delete(context.Background(), path, values, nil); err != nil {
 		return fmt.Errorf("unbind firewall set %d from BGP group %d: %w", firewallSetID, groupID, err)
 	}
 	return nil
