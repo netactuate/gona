@@ -10,6 +10,7 @@ import (
 func TestNKEDrop1RequestZerosAndOmission(t *testing.T) {
 	zero := 0
 	disabled := false
+	enabled := true
 	labels := map[string]string{}
 	taints := []NKENodeTaint{}
 	for _, tc := range []struct {
@@ -17,6 +18,8 @@ func TestNKEDrop1RequestZerosAndOmission(t *testing.T) {
 		want    string
 	}{
 		{&CreateNKENodePoolRequest{Name: "nah-test", Mode: "managed", MinimumNodes: &zero}, `{"name":"nah-test","mode":"managed","minimumNodes":0}`},
+		{&CreateNKENodePoolRequest{Name: "pool-test", Mode: "managed", StablePrivateIP: &enabled}, `{"name":"pool-test","mode":"managed","stablePrivateIp":true}`},
+		{&CreateNKENodePoolRequest{Name: "pool-test", Mode: "managed", StablePrivateIP: &disabled}, `{"name":"pool-test","mode":"managed","stablePrivateIp":false}`},
 		{&UpdateNKENodePoolRequest{MinimumNodes: &zero, AutoscalingEnabled: &disabled, Labels: &labels, Taints: &taints}, `{"minimumNodes":0,"autoscalingEnabled":false,"labels":{},"taints":[]}`},
 		{&NKEAutoscalerConfig{ScaleDownEnabled: &disabled}, `{"scaleDownEnabled":false}`},
 		{&NKEClusterNetwork{}, `{}`},
@@ -32,10 +35,10 @@ func TestNKEDrop1RequestZerosAndOmission(t *testing.T) {
 }
 func TestNKEDrop1ContractResponseShapes(t *testing.T) {
 	var pool NKENodePool
-	if err := json.Unmarshal([]byte(`{"nodePoolId":4,"mode":"managed","minimumNodes":0,"maximumNodes":null,"packageId":5,"autoscalingEnabled":0,"desiredNodes":0,"nodes":{"ready":1,"total":2,"building":1,"deleting":0,"outdated":0},"labels":{},"taints":[],"health":{"state":"yellow"}}`), &pool); err != nil {
+	if err := json.Unmarshal([]byte(`{"nodePoolId":4,"mode":"managed","stablePrivateIp":true,"minimumNodes":0,"maximumNodes":null,"packageId":5,"autoscalingEnabled":0,"desiredNodes":0,"nodes":{"ready":1,"total":2,"building":1,"deleting":0,"outdated":0},"labels":{},"taints":[],"health":{"state":"yellow"}}`), &pool); err != nil {
 		t.Fatal(err)
 	}
-	if pool.Nodes.Total != 2 || pool.Nodes.Ready != 1 || pool.DesiredNodes == nil || *pool.DesiredNodes != 0 || pool.MaximumNodes != nil {
+	if !pool.StablePrivateIP || pool.Nodes.Total != 2 || pool.Nodes.Ready != 1 || pool.DesiredNodes == nil || *pool.DesiredNodes != 0 || pool.MaximumNodes != nil {
 		t.Fatalf("pool: %#v", pool)
 	}
 	var addon NKEAddon
