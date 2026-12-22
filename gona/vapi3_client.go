@@ -187,7 +187,9 @@ func (c *V3Client) doRequest(method, path string, body interface{}) (*V3APIRespo
 		return &V3APIResponse{Code: 204}, nil
 	}
 
-	if isSemanticNotFound(resp.StatusCode, string(respBody)) {
+	var apiResp V3APIResponse
+	decodeErr := json.Unmarshal(respBody, &apiResp)
+	if !(decodeErr == nil && isSuccessfulV3List(method, resp.StatusCode, apiResp)) && isSemanticNotFound(resp.StatusCode, string(respBody)) {
 		return nil, &V3NotFoundError{
 			StatusCode: resp.StatusCode,
 			Body:       string(respBody),
@@ -195,8 +197,7 @@ func (c *V3Client) doRequest(method, path string, body interface{}) (*V3APIRespo
 		}
 	}
 
-	var apiResp V3APIResponse
-	if err := json.Unmarshal(respBody, &apiResp); err != nil {
+	if decodeErr != nil {
 		return nil, fmt.Errorf("failed to unmarshal response (status %d): %s", resp.StatusCode, redactBody(path, respBody))
 	}
 
@@ -221,6 +222,20 @@ func (c *V3Client) doRequest(method, path string, body interface{}) (*V3APIRespo
 	}
 
 	return &apiResp, nil
+}
+
+// isSuccessfulV3List excludes successful GET list envelopes from text matching.
+// List rows hold free text, such as descriptions, that can contain not-found phrases.
+func isSuccessfulV3List(method string, status int, resp V3APIResponse) bool {
+	if method != http.MethodGet || status < 200 || status >= 300 ||
+		(resp.Code != 0 && (resp.Code < 200 || resp.Code >= 300)) {
+		return false
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(resp.Data, &object); err != nil {
+		return false
+	}
+	return bytes.HasPrefix(bytes.TrimSpace(object["data"]), []byte("["))
 }
 
 func (c *V3Client) get(path string) (*V3APIResponse, error) {
