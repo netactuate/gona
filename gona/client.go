@@ -191,6 +191,12 @@ func (c *Client) delete(ctx context.Context, path string, values url.Values, dat
 	if err != nil {
 		return err
 	}
+	if query := values.Encode(); query != "" {
+		if req.URL.RawQuery != "" {
+			req.URL.RawQuery += "&"
+		}
+		req.URL.RawQuery += query
+	}
 	return c.do(req, data)
 }
 

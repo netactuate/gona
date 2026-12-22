@@ -552,7 +552,8 @@ func (c *Client) BindCloudFirewallSet(mbpkgID int, req *BindFirewallSetRequest) 
 
 // UnbindCloudFirewallSet unbinds a firewall set from a cloud virtual server.
 func (c *Client) UnbindCloudFirewallSet(mbpkgID int, firewallSet string) error {
-	return c.delete(context.Background(), fmt.Sprintf("cloud/%d/firewall-sets/%s", mbpkgID, url.PathEscape(firewallSet)), nil, nil)
+	values := url.Values{"firewall_set_id": {firewallSet}}
+	return c.delete(context.Background(), fmt.Sprintf("cloud/%d/firewall-sets/%s", mbpkgID, url.PathEscape(firewallSet)), values, nil)
 }
 
 // CreateUsageContract creates a usage contract.
