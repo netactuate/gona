@@ -15,6 +15,7 @@ type NKENodePool struct {
 	NodePoolID                int               `json:"nodePoolId"`
 	Name                      string            `json:"name"`
 	Mode                      string            `json:"mode"`
+	StablePrivateIP           bool              `json:"stablePrivateIp"`
 	PackageID                 *int              `json:"packageId"`
 	PackageName               *string           `json:"packageName"`
 	Version                   *string           `json:"version"`
@@ -56,6 +57,8 @@ type CreateNKENodePoolRequest struct {
 	AcceleratorTypeID         *int              `json:"acceleratorTypeId,omitempty"`
 	AcceleratorAttachmentType *string           `json:"acceleratorAttachmentType,omitempty"`
 	AcceleratorFirmwareID     *int              `json:"acceleratorFirmwareId,omitempty"`
+	// StablePrivateIP is only accepted for pools in a VPC cluster, and fixed once the pool exists.
+	StablePrivateIP *bool `json:"stablePrivateIp,omitempty"`
 }
 
 type UpdateNKENodePoolRequest struct {
